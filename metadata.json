@@ -1,0 +1,6 @@
+{
+  "name": "Trazo",
+  "description": "Juego multijugador en tiempo real de dibujo y adivinanza con salas públicas y privadas, pistas progresivas y pizarra colaborativa.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
