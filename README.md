@@ -2,9 +2,24 @@
 
 Juego web multijugador en tiempo real de dibujo y adivinanza al estilo Gartic, con backend en **Rust** (Axum + Tokio + WebSockets) y frontend en **TypeScript** (React + Vite + Tailwind CSS).
 
+## Capturas de pantalla
+
+### Lobby y salas en vivo
+![Lobby de Trazo con selección de avatar y salas públicas](docs/screenshots/lobby.png)
+
+### Partida multijugador en tiempo real
+![Sala de juego multijugador con lienzo compartido, barra de herramientas, respuestas y chat](docs/screenshots/game-room.png)
+
+### Pizarra libre
+![Pizarra libre para practicar trazos e ideas de dibujo](docs/screenshots/practice.png)
+
 ## Instalación rápida (one-line setup)
 
-Ejecuta el instalador interactivo para elegir **instalar, actualizar, reinstalar o desinstalar** mediante **binario**, **Docker** o **Helm**:
+Ejecuta el instalador interactivo para elegir **instalar, actualizar, reinstalar o desinstalar** mediante **binario**, **Docker** o **Helm**. Al instalar o actualizar también te preguntará por el **dominio** (opcional) para configurar el **certificado HTTPS/TLS automáticamente**:
+
+- **Docker**: levanta un proxy **Caddy** con certificado Let's Encrypt automático en puertos `80/443`.
+- **Helm**: activa `Ingress` + TLS con anotación de `cert-manager` (`ClusterIssuer` configurable) y timeouts para WebSockets.
+- **Binario**: genera un `Caddyfile` listo para servir el dominio con HTTPS automático.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/<OWNER>/<REPO>/main/setup.sh | TRAZO_REPO=<OWNER>/<REPO> bash
@@ -19,14 +34,17 @@ También puedes ejecutarlo en local desde este repositorio:
 Si prefieres modo no interactivo, pasa las opciones directamente:
 
 ```bash
-# Ejemplo: instalar con Docker en el puerto 3000
-./setup.sh --action install --method docker --port 3000
+# Ejemplo: instalar con Docker y HTTPS automático para tu dominio
+./setup.sh --action install --method docker --domain trazo.midominio.com --tls-email admin@midominio.com
 
-# Ejemplo: actualizar release de Helm en el namespace trazo
-./setup.sh --action update --method helm --namespace trazo
+# Ejemplo: instalar/actualizar con Helm + cert-manager
+./setup.sh --action update --method helm --domain trazo.midominio.com --cluster-issuer letsencrypt-prod --namespace trazo
 
-# Ejemplo: desinstalar el binario
-./setup.sh --action uninstall --method binary
+# Ejemplo: instalar solo en local sin dominio (HTTP en puerto 3000)
+./setup.sh --action install --method binary --domain "" --port 3000
+
+# Ejemplo: desinstalar
+./setup.sh --action uninstall --method docker
 ```
 
 ## Desarrollo local con Makefile
