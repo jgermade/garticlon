@@ -1,0 +1,128 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Tipo de versión a publicar (major, minor o patch)"
+        required: true
+        type: choice
+        default: "patch"
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    name: Compute next semantic version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.calc.outputs.version }}
+      tag: ${{ steps.calc.outputs.tag }}
+    steps:
+      - name: Checkout repository with full git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Calculate next version
+        id: calc
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          LATEST_TAG="$(git tag --list 'v*.*.*' --sort=-v:refname | head -n 1)"
+          if [ -z "$LATEST_TAG" ]; then
+            MAJOR=0
+            MINOR=1
+            PATCH=0
+          else
+            CLEAN="${LATEST_TAG#v}"
+            IFS='.' read -r MAJOR MINOR PATCH <<< "$CLEAN"
+          fi
+
+          case "$BUMP" in
+            major)
+              MAJOR=$((MAJOR + 1))
+              MINOR=0
+              PATCH=0
+              ;;
+            minor)
+              MINOR=$((MINOR + 1))
+              PATCH=0
+              ;;
+            patch)
+              PATCH=$((PATCH + 1))
+              ;;
+            *)
+              echo "Tipo de versión inválido: $BUMP" >&2
+              exit 1
+              ;;
+          esac
+
+          NEXT_VERSION="${MAJOR}.${MINOR}.${PATCH}"
+          NEXT_TAG="v${NEXT_VERSION}"
+          echo "Último tag: ${LATEST_TAG:-ninguno} -> Nuevo release: ${NEXT_TAG}"
+          echo "version=${NEXT_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${NEXT_TAG}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Run build.yml
+    needs: version
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  release:
+    name: Create GitHub Release & attach builds
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: trazo-release-artifacts
+          path: release-assets
+
+      - name: Bump version manifests and create git tag
+        env:
+          NEXT_VERSION: ${{ needs.version.outputs.version }}
+          NEXT_TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            pkg.version = process.env.NEXT_VERSION;
+            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+          "
+          sed -i -E "0,/^version = \".*\"/s//version = \"${NEXT_VERSION}\"/" backend/Cargo.toml
+          sed -i -E "s/^version: .*/version: ${NEXT_VERSION}/" charts/trazo/Chart.yaml
+          sed -i -E "s/^appVersion: .*/appVersion: \"${NEXT_VERSION}\"/" charts/trazo/Chart.yaml
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json backend/Cargo.toml charts/trazo/Chart.yaml
+          git diff --cached --quiet || git commit -m "chore(release): ${NEXT_TAG}"
+          git tag -a "${NEXT_TAG}" -m "Release ${NEXT_TAG}"
+          git push origin HEAD:main
+          git push origin "${NEXT_TAG}"
+
+      - name: Create GitHub Release with attached builds
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEXT_TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          gh release create "${NEXT_TAG}" \
+            release-assets/trazo-linux-x86_64.tar.gz \
+            release-assets/trazo-helm-chart.tgz \
+            release-assets/SHA256SUMS.txt \
+            --title "Trazo ${NEXT_TAG}" \
+            --generate-notes

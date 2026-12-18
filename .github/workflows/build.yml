@@ -1,0 +1,96 @@
+name: Build & Test
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_call:
+    inputs:
+      version:
+        description: "Versión opcional para etiquetar el paquete"
+        required: false
+        type: string
+        default: "dev"
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Tests (Rust + TypeScript)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+
+      - name: Install dependencies
+        run: make install
+
+      - name: Run tests and typecheck
+        run: make test
+
+  build:
+    name: Build & Package
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+
+      - name: Install dependencies
+        run: make install
+
+      - name: Build frontend and Rust release binary
+        run: make build
+
+      - name: Package release artifacts
+        run: |
+          mkdir -p artifacts/pkg
+          cp backend/target/release/trazo-server artifacts/pkg/trazo-server
+          cp -r dist artifacts/pkg/dist
+          tar -czf artifacts/trazo-linux-x86_64.tar.gz -C artifacts/pkg trazo-server dist
+          tar -czf artifacts/trazo-helm-chart.tgz -C charts trazo
+          rm -rf artifacts/pkg
+          (cd artifacts && sha256sum trazo-linux-x86_64.tar.gz trazo-helm-chart.tgz > SHA256SUMS.txt)
+          ls -lh artifacts
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: trazo-release-artifacts
+          path: |
+            artifacts/trazo-linux-x86_64.tar.gz
+            artifacts/trazo-helm-chart.tgz
+            artifacts/SHA256SUMS.txt
+          retention-days: 14

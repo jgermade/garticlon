@@ -172,3 +172,33 @@ pub fn is_close_guess(guess: &str, target: &str) -> bool {
         dist <= 2
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_accents_case_and_whitespace() {
+        assert_eq!(normalize_spanish("  Árbol   Mágico! "), "arbol magico");
+        assert_eq!(normalize_spanish("PINGÜINO"), "pinguino");
+        assert_eq!(normalize_spanish("piña"), "pina");
+    }
+
+    #[test]
+    fn detects_close_guesses_without_false_positives() {
+        assert!(is_close_guess("elefant", "elefante"));
+        assert!(is_close_guess("elefnte", "elefante"));
+        assert!(!is_close_guess("elefante", "elefante"));
+        assert!(!is_close_guess("gato", "elefante"));
+    }
+
+    #[test]
+    fn picks_unique_words_from_theme() {
+        let used = HashSet::new();
+        let choices = pick_word_choices(ThemeId::Animales, &used, 3);
+        assert_eq!(choices.len(), 3);
+        let unique: HashSet<_> = choices.iter().collect();
+        assert_eq!(unique.len(), 3);
+    }
+}
+

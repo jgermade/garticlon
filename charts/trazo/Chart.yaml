@@ -1,0 +1,6 @@
+apiVersion: v2
+name: trazo
+description: Juego multijugador en tiempo real de dibujo y adivinanza (Rust + TypeScript)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
